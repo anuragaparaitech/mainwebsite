@@ -38,8 +38,51 @@ const RULES = [
 const FALLBACK =
   'Thanks for your question. I can help with our services, our live platforms, careers or contacting the team. Which would you like to know more about?';
 
-export async function getReply(message) {
+const API_URL = import.meta.env.VITE_CHAT_API_URL;
+let history = [];
+
+async function mockReply(message) {
   await new Promise((resolve) => setTimeout(resolve, 600));
   const rule = RULES.find((r) => r.test.test(message));
   return rule ? rule.reply : FALLBACK;
+}
+
+async function ragReply(message) {
+  const question = message.trim().slice(0, 500);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 40000);
+
+  try {
+    const res = await fetch(`${API_URL}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, history: history.slice(-6) }),
+      signal: controller.signal,
+    });
+
+    if (res.status === 429) {
+      return 'You are sending messages too quickly. Please wait a moment.';
+    }
+
+    if (!res.ok) {
+      return await mockReply(question);
+    }
+
+    const data = await res.json();
+    const answer = (data.answer || '').replace(/\*\*/g, '');
+    history.push(
+      { role: 'user', content: question },
+      { role: 'assistant', content: answer }
+    );
+    history = history.slice(-6);
+    return answer;
+  } catch {
+    return await mockReply(question);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export async function getReply(message) {
+  return API_URL ? ragReply(message) : mockReply(message);
 }

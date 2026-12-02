@@ -74,7 +74,7 @@ export default function ChatDrawer({ open, onClose }) {
         </div>
         {messages.map((m, i) => (
           <div key={i} className={m.role === 'user' ? USER_BUBBLE : BOT_BUBBLE}>
-            <p>{m.text}</p>
+            <p className="whitespace-pre-line">{m.text}</p>
           </div>
         ))}
         {busy && (
