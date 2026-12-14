@@ -5,6 +5,7 @@ import { JOB_OPENINGS } from '../config/careersConfig';
 import { fetchCareers, fetchPlatforms } from '../services/api';
 
 const FADE_MS = 220;
+const AUTO_DISMISS_MS = 5000;
 
 const LAUNCH_CARDS = [
   'Communication platforms',
@@ -81,16 +82,39 @@ export default function Preloader({ onDone, onOpenEnquiry }) {
   const dismissed = useRef(false);
   const tabRefs = useRef({});
   const closeTimerRef = useRef(null);
+  const autoTimerRef = useRef(null);
+  const onDoneRef = useRef(onDone);
+
+  useEffect(() => {
+    onDoneRef.current = onDone;
+  }, [onDone]);
 
   const dismiss = useCallback(() => {
     if (dismissed.current) return;
     dismissed.current = true;
+    if (autoTimerRef.current) {
+      window.clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = null;
+    }
     setClosing(true);
     closeTimerRef.current = window.setTimeout(() => {
       setVisible(false);
-      if (onDone) onDone();
+      if (onDoneRef.current) onDoneRef.current();
     }, FADE_MS);
-  }, [onDone]);
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    autoTimerRef.current = window.setTimeout(() => {
+      dismiss();
+    }, AUTO_DISMISS_MS);
+    return () => {
+      if (autoTimerRef.current) {
+        window.clearTimeout(autoTimerRef.current);
+        autoTimerRef.current = null;
+      }
+    };
+  }, [visible, dismiss]);
 
   useEffect(() => {
     return () => {
