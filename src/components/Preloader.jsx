@@ -2,66 +2,75 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useEscape from '../hooks/useEscape';
 import { JOB_OPENINGS } from '../config/careersConfig';
-import { fetchCareers, fetchPlatforms } from '../services/api';
+import { fetchCareers } from '../services/api';
 
-const FADE_MS = 250;
-
-const LAUNCH_CARDS = [
-  'Communication platforms',
-  'AI solutions',
-  'Custom enterprise platforms',
-];
+const FADE_MS = 220;
 
 const TAB_CONFIG = {
   launch: {
     key: 'launch',
     label: 'Launch',
-    heading: 'Explore our platforms',
-    subtitle: '9+ live platforms, built for business.',
+    dispatchLabel: 'DISPATCH 2026.Q2',
+    sideLabel: 'Product launch',
+    sideFooter: 'PRODUCT BRIEFS',
+    title: 'Aparaitech platform catalogue',
+    description:
+      'Explore Aparaitech product and solution briefs, including communication, AI and custom enterprise platform capabilities.',
+    ctaLabel: 'Explore platforms',
   },
   careers: {
     key: 'careers',
     label: 'Careers',
-    heading: 'We’re hiring',
-    subtitle: 'Choose a role to see the details.',
+    dispatchLabel: 'DISPATCH 2026.Q2',
+    sideLabel: 'Now hiring',
+    sideFooter: 'CAREER OPENINGS',
+    title: 'Engineering & AI openings',
+    description: 'Select an active role to view full details and requirements.',
+    ctaLabel: 'View all openings',
   },
   consultation: {
     key: 'consultation',
     label: 'Consultation',
-    heading: 'Let’s talk',
-    subtitle: 'Get expert advice for your project.',
+    dispatchLabel: 'DISPATCH 2026.Q2',
+    sideLabel: 'Consultation',
+    sideFooter: 'PROJECT ADVISORY',
+    title: "Let's talk",
+    description:
+      'Get expert advice for your project. Tell us what you want to build and our team will help you choose the right solution.',
+    ctaLabel: 'Book a consultation',
   },
 };
 
 const TAB_ORDER = ['launch', 'careers', 'consultation'];
 
-function HeaderHexagons() {
+function SideIcon({ active }) {
+  if (active === 'careers') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    );
+  }
+  if (active === 'consultation') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+        <line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+        <path d="M9 16l2 2 4-4" />
+      </svg>
+    );
+  }
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 320 220"
-      fill="none"
-      className="pointer-events-none select-none absolute right-0 top-0 h-full w-[210px] sm:w-[320px] opacity-35 sm:opacity-100"
-      preserveAspectRatio="xMaxYMid slice"
-    >
-      {/* Large top-right translucent blue hexagon */}
-      <polygon
-        points="246,-36 328,11 328,105 246,152 164,105 164,11"
-        fill="#3277F9"
-        fillOpacity="0.58"
-      />
-      {/* Medium deep-blue hexagon at bottom-left of cluster */}
-      <polygon
-        points="152,120 202,149 202,207 152,236 102,207 102,149"
-        fill="#083BA4"
-        fillOpacity="0.72"
-      />
-      {/* Small bright cyan hexagon at bottom-right */}
-      <polygon
-        points="266,128 298,146 298,183 266,201 234,183 234,146"
-        fill="#57DCF6"
-        fillOpacity="0.96"
-      />
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
+      <path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
+      <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+      <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
     </svg>
   );
 }
@@ -72,7 +81,6 @@ export default function Preloader({ onDone, onOpenEnquiry }) {
   const [closing, setClosing] = useState(false);
   const [visible, setVisible] = useState(true);
   const [careerJobs, setCareerJobs] = useState(() => JOB_OPENINGS);
-  const [platformCount, setPlatformCount] = useState(null);
   const dismissed = useRef(false);
   const tabRefs = useRef({});
   const closeTimerRef = useRef(null);
@@ -120,12 +128,6 @@ export default function Preloader({ onDone, onOpenEnquiry }) {
         }))
       );
     });
-
-    fetchPlatforms().then((data) => {
-      if (!mounted || !Array.isArray(data) || data.length === 0) return;
-      setPlatformCount(data.length);
-    });
-
     return () => {
       mounted = false;
     };
@@ -136,10 +138,6 @@ export default function Preloader({ onDone, onOpenEnquiry }) {
   if (!visible) return null;
 
   const currentTab = TAB_CONFIG[active] || TAB_CONFIG.launch;
-  const launchSubtitle =
-    platformCount && platformCount >= 9
-      ? `${platformCount}+ live platforms, built for business.`
-      : TAB_CONFIG.launch.subtitle;
   const visibleJobs = careerJobs.slice(0, 3);
 
   const handleTabKeyDown = (e, idx) => {
@@ -157,17 +155,17 @@ export default function Preloader({ onDone, onOpenEnquiry }) {
     }
   };
 
-  const handleNavigate = (path) => {
-    dismiss();
-    navigate(path);
-  };
-
-  const handleSelectRole = (job) => {
-    dismiss();
-    navigate(`/careers?job=${encodeURIComponent(String(job.id))}`);
-  };
-
-  const handleBookConsultation = () => {
+  const handlePrimaryAction = () => {
+    if (active === 'launch') {
+      dismiss();
+      navigate('/platforms');
+      return;
+    }
+    if (active === 'careers') {
+      dismiss();
+      navigate('/careers');
+      return;
+    }
     dismiss();
     if (onOpenEnquiry) {
       window.setTimeout(() => onOpenEnquiry(), FADE_MS);
@@ -176,78 +174,80 @@ export default function Preloader({ onDone, onOpenEnquiry }) {
     }
   };
 
+  const handleSelectRole = (job) => {
+    dismiss();
+    navigate(`/careers?job=${encodeURIComponent(String(job.id))}`);
+  };
+
   return (
     <div
       id="announcement-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="popup-heading"
-      aria-describedby="popup-subtitle"
+      aria-describedby="popup-description"
       onClick={(e) => {
         if (e.target === e.currentTarget) dismiss();
       }}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#070D1B]/90 backdrop-blur-[2px] overflow-y-auto transition-opacity duration-300 ${
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060D1E]/70 backdrop-blur-md transition-opacity duration-200 ${
         closing ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-full max-w-[780px] max-h-[92vh] flex flex-col rounded-[30px] bg-[#ffffff] shadow-[0_32px_90px_rgba(0,0,0,0.6)] overflow-hidden transition-transform duration-300 ${
+        className={`relative w-[900px] max-w-[90vw] md:h-[450px] max-h-[85vh] rounded-xl bg-[#0B1830] border border-white/10 shadow-[0_24px_70px_rgba(0,0,0,0.6)] overflow-hidden grid grid-cols-1 md:grid-cols-[270px_1fr] transition-transform duration-200 ${
           closing ? 'scale-95' : 'scale-100'
         }`}
       >
-        {/* Blue Header */}
-        <header className="relative shrink-0 bg-gradient-to-br from-[#0656F2] via-[#044BE0] to-[#023EC9] px-6 sm:px-10 pt-6 sm:pt-8 pb-7 sm:pb-8 text-[#ffffff] overflow-hidden">
-          <HeaderHexagons />
-
-          <div className="relative z-10 flex items-center justify-between gap-4">
-            <span className="text-[14px] sm:text-[15px] font-semibold tracking-tight text-[#ffffff]">
-              Aparaitech
-            </span>
-            <button
-              id="close-modal-btn"
-              type="button"
-              aria-label="Close popup"
-              onClick={dismiss}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#ffffff] text-[#0B1528] hover:bg-[#F1F5F9] shadow-md flex items-center justify-center transition-transform duration-150 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer shrink-0"
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                className="w-3.5 h-3.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              >
-                <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" />
-              </svg>
-            </button>
+        {/* Left Dark Navy Column */}
+        <aside className="bg-[#0B1830] border-b md:border-b-0 md:border-r border-white/10 px-5 py-4 md:p-8 flex flex-row md:flex-col items-center md:items-start justify-between gap-4 shrink-0">
+          <div className="inline-flex items-center gap-2 font-mono-tag text-[11px] uppercase tracking-[0.14em] text-[#98A8C0]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#60A5FA]" />
+            <span>{currentTab.dispatchLabel}</span>
           </div>
 
-          <div key={`header-${active}`} className="relative z-10 mt-5 sm:mt-6 pr-12 sm:pr-40 popup-fade-in">
-            <h2
-              id="popup-heading"
-              className="text-[26px] sm:text-[36px] font-extrabold tracking-[-0.025em] leading-[1.15] text-[#ffffff]"
-            >
-              {currentTab.heading}
-            </h2>
-            <p
-              id="popup-subtitle"
-              className="text-[14px] sm:text-[15.5px] font-normal text-[#ffffff]/90 mt-2"
-            >
-              {active === 'launch' ? launchSubtitle : currentTab.subtitle}
+          <div key={`side-${active}`} className="flex flex-row md:flex-col items-center md:items-start gap-3.5 popup-fade-in">
+            <span className="w-10 h-10 md:w-12 md:h-12 rounded-xl bg-[#131F36] border border-white/10 text-[#60A5FA] flex items-center justify-center shrink-0">
+              <SideIcon active={active} />
+            </span>
+            <p className="text-[15px] md:text-[17px] font-semibold text-[#F5F7FC] leading-snug">
+              {currentTab.sideLabel}
             </p>
           </div>
-        </header>
 
-        {/* White Content Section */}
-        <div className="flex-1 overflow-y-auto px-6 sm:px-10 pt-6 sm:pt-7 pb-7 sm:pb-8 bg-[#ffffff]">
+          <span className="hidden md:block font-mono-tag text-[11px] uppercase tracking-[0.14em] text-[#98A8C0]/80">
+            {currentTab.sideFooter}
+          </span>
+        </aside>
+
+        {/* Right Content Column */}
+        <div className="relative bg-[#0D1930] px-5 py-5 md:px-9 md:py-8 flex flex-col min-w-0 min-h-0 overflow-y-auto">
+          {/* Close Button */}
+          <button
+            id="close-modal-btn"
+            type="button"
+            aria-label="Close popup"
+            onClick={dismiss}
+            className="absolute top-4 right-4 md:top-6 md:right-6 w-8 h-8 rounded-full flex items-center justify-center text-[#98A8C0] hover:text-[#F5F7FC] hover:bg-[#131F36] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1769E8] cursor-pointer"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+            >
+              <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" />
+            </svg>
+          </button>
+
           {/* Navigation Tabs */}
           <div
             role="tablist"
-            aria-label="Popup navigation"
-            className="grid grid-cols-3 bg-[#EEF3FB] p-1.5 rounded-[14px] gap-1"
+            aria-label="Popup sections"
+            className="flex items-center gap-6 border-b border-white/10 pr-10 shrink-0"
           >
             {TAB_ORDER.map((key, idx) => {
               const tab = TAB_CONFIG[key];
@@ -266,10 +266,10 @@ export default function Preloader({ onDone, onOpenEnquiry }) {
                   tabIndex={isSelected ? 0 : -1}
                   onClick={() => setActive(key)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                  className={`py-2.5 sm:py-3 px-2 sm:px-4 rounded-[10px] text-[13px] sm:text-[14.5px] font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0452EB] cursor-pointer truncate ${
+                  className={`pb-2.5 -mb-px border-b-2 text-[13.5px] sm:text-[14px] font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1769E8] cursor-pointer whitespace-nowrap ${
                     isSelected
-                      ? 'bg-[#0B1528] text-[#ffffff] shadow-sm'
-                      : 'text-[#475569] hover:text-[#0B1528]'
+                      ? 'border-[#1769E8] text-[#F5F7FC]'
+                      : 'border-transparent text-[#98A8C0] hover:text-[#F5F7FC]'
                   }`}
                 >
                   {tab.label}
@@ -278,70 +278,53 @@ export default function Preloader({ onDone, onOpenEnquiry }) {
             })}
           </div>
 
-          {/* Launch Tab Panel */}
-          {active === 'launch' && (
-            <div
-              key="panel-launch"
-              id="content-launch"
-              role="tabpanel"
-              aria-labelledby="tab-launch"
-              className="popup-fade-in mt-6 sm:mt-7"
-            >
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4">
-                {LAUNCH_CARDS.map((title) => (
-                  <div
-                    key={title}
-                    className="bg-[#F4F7FC] rounded-[14px] px-5 py-5 min-h-[76px] md:min-h-[96px] flex items-start text-[#0F1E36] font-semibold text-[15px] sm:text-[16px] leading-[1.35]"
-                  >
-                    {title}
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-7 sm:mt-8 flex flex-wrap items-center justify-between gap-4">
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('/platforms')}
-                  className="px-6 py-3.5 rounded-[12px] bg-[#0452EB] hover:bg-[#0040C1] text-[#ffffff] font-semibold text-[14px] sm:text-[15px] shadow-sm transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0452EB] focus-visible:ring-offset-2"
-                >
-                  Explore platforms
-                </button>
-                <button
-                  type="button"
-                  onClick={dismiss}
-                  className="px-3 py-2 rounded-[10px] text-[#475569] hover:text-[#0F1E36] font-semibold text-[14px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0452EB]"
-                >
-                  Not now
-                </button>
-              </div>
+          {/* Dynamic Tab Content */}
+          <div
+            key={`panel-${active}`}
+            id={`content-${active}`}
+            role="tabpanel"
+            aria-labelledby={`tab-${active}`}
+            className="flex-1 pt-6 pb-4 flex flex-col justify-start min-h-[190px] popup-fade-in"
+          >
+            <div>
+              <h2
+                id="popup-heading"
+                className="text-[20px] sm:text-[22px] font-bold text-[#F5F7FC] tracking-tight leading-snug"
+              >
+                {currentTab.title}
+              </h2>
+              <p
+                id="popup-description"
+                className="text-[13.5px] sm:text-[14px] text-[#98A8C0] leading-relaxed mt-2 max-w-[500px]"
+              >
+                {currentTab.description}
+              </p>
             </div>
-          )}
 
-          {/* Careers Tab Panel */}
-          {active === 'careers' && (
-            <div
-              key="panel-careers"
-              id="content-careers"
-              role="tabpanel"
-              aria-labelledby="tab-careers"
-              className="popup-fade-in mt-6 sm:mt-7"
-            >
-              <div className="space-y-3">
+            {active === 'careers' && (
+              <div className="mt-4 space-y-2">
                 {visibleJobs.length > 0 ? (
                   visibleJobs.map((job) => (
                     <button
                       key={job.id}
                       type="button"
                       onClick={() => handleSelectRole(job)}
-                      className="w-full flex items-center justify-between gap-4 bg-[#F4F7FC] hover:bg-[#E7EFFC] rounded-[14px] px-5 py-4 text-left transition-colors duration-150 group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0452EB]"
+                      className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#131F36] hover:bg-[#192845] border border-white/10 hover:border-[#1769E8]/60 text-left transition-colors group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1769E8]"
                     >
-                      <span className="text-[#0F1E36] font-semibold text-[15px] sm:text-[16px] leading-snug">
-                        {job.title}
-                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[13.5px] font-semibold text-[#F5F7FC] truncate">
+                          {job.title}
+                        </p>
+                        {(job.department || job.location) && (
+                          <p className="text-[11.5px] text-[#98A8C0] truncate">
+                            {[job.department, job.location].filter(Boolean).join(' • ')}
+                          </p>
+                        )}
+                      </div>
                       <svg
                         aria-hidden="true"
                         viewBox="0 0 16 16"
-                        className="w-4 h-4 text-[#0452EB] shrink-0 transition-transform duration-150 group-hover:translate-x-1"
+                        className="w-4 h-4 text-[#1769E8] shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
                         fill="none"
                         stroke="currentColor"
                         strokeWidth="2.2"
@@ -353,65 +336,51 @@ export default function Preloader({ onDone, onOpenEnquiry }) {
                     </button>
                   ))
                 ) : (
-                  <p className="text-[#475569] text-[15px] py-4">
-                    Explore open engineering and AI roles on our Careers page.
+                  <p className="text-[13.5px] text-[#98A8C0] py-2">
+                    View all current openings on the Careers page.
                   </p>
                 )}
               </div>
+            )}
+          </div>
 
-              <div className="mt-7 sm:mt-8 flex flex-wrap items-center justify-between gap-4">
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('/careers')}
-                  className="px-6 py-3.5 rounded-[12px] bg-[#0452EB] hover:bg-[#0040C1] text-[#ffffff] font-semibold text-[14px] sm:text-[15px] shadow-sm transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0452EB] focus-visible:ring-offset-2"
-                >
-                  View all openings
-                </button>
-                <button
-                  type="button"
-                  onClick={dismiss}
-                  className="px-3 py-2 rounded-[10px] text-[#475569] hover:text-[#0F1E36] font-semibold text-[14px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0452EB]"
-                >
-                  Not now
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Consultation Tab Panel */}
-          {active === 'consultation' && (
-            <div
-              key="panel-consultation"
-              id="content-consultation"
-              role="tabpanel"
-              aria-labelledby="tab-consultation"
-              className="popup-fade-in mt-6 sm:mt-7"
+          {/* Action Buttons */}
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={handlePrimaryAction}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[6px] bg-[#1769E8] hover:bg-[#1458C5] text-[#F5F7FC] text-[13.5px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1769E8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D1930]"
             >
-              <div className="min-h-[84px] flex items-center">
-                <p className="text-[#1E293B] text-[15.5px] sm:text-[17px] leading-[1.6] max-w-[540px]">
-                  Tell us what you want to build. Our team will help you choose the right platform or plan a custom one.
-                </p>
-              </div>
+              <span>{currentTab.ctaLabel}</span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className="w-3.5 h-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 8h10M9 4l4 4-4 4" />
+              </svg>
+            </button>
 
-              <div className="mt-7 sm:mt-8 flex flex-wrap items-center justify-between gap-4">
-                <button
-                  type="button"
-                  onClick={handleBookConsultation}
-                  className="px-6 py-3.5 rounded-[12px] bg-[#0452EB] hover:bg-[#0040C1] text-[#ffffff] font-semibold text-[14px] sm:text-[15px] shadow-sm transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0452EB] focus-visible:ring-offset-2"
-                >
-                  Book a consultation
-                </button>
-                <button
-                  type="button"
-                  onClick={dismiss}
-                  className="px-3 py-2 rounded-[10px] text-[#475569] hover:text-[#0F1E36] font-semibold text-[14px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0452EB]"
-                >
-                  Not now
-                </button>
-              </div>
-            </div>
-          )}
+            <button
+              type="button"
+              onClick={dismiss}
+              className="px-3 py-2 rounded-[6px] text-[13.5px] font-medium text-[#98A8C0] hover:text-[#F5F7FC] hover:bg-[#131F36] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1769E8]"
+            >
+              Acknowledge
+            </button>
+          </div>
         </div>
+
+        {/* Bottom Accent Line matching reference */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 left-0 right-0 h-[3px] bg-[#1769E8]"
+        />
       </div>
     </div>
   );
