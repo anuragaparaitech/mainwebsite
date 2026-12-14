@@ -59,7 +59,10 @@ export default function App() {
           element={(
             <main className="w-full bg-surface">
               <div className="flex flex-col w-full">
-                <Preloader onDone={() => setStatsRun(true)} />
+                <Preloader
+                  onDone={() => setStatsRun(true)}
+                  onOpenEnquiry={() => setEnquiryOpen(true)}
+                />
                 <Hero statsRun={statsRun} onOpenEnquiry={() => setEnquiryOpen(true)} />
                 {/* 2. Moving News Headlines / Announcement Ticker immediately ABOVE Our Philosophy */}
                 <NewsTicker />

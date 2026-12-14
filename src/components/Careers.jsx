@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { JOB_OPENINGS } from '../config/careersConfig';
 import JobApplicationModal from './JobApplicationModal';
 import { fetchCareers, fetchSiteContent } from '../services/api';
@@ -38,6 +39,7 @@ const DEFAULT_CULTURE_PILLARS = [
 ];
 
 export default function Careers({ onBackToHome }) {
+  const location = useLocation();
   const [jobs, setJobs] = useState(JOB_OPENINGS);
   const [heroContent, setHeroContent] = useState(DEFAULT_HERO);
   const [culturePillars, setCulturePillars] = useState(DEFAULT_CULTURE_PILLARS);
@@ -82,6 +84,27 @@ export default function Careers({ onBackToHome }) {
       }
     });
   }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const jobParam = params.get('job');
+    if (!jobParam || !jobs.length) return;
+
+    const match = jobs.find(
+      (j) => String(j.id) === jobParam || j.title.toLowerCase() === jobParam.toLowerCase()
+    );
+    if (match) {
+      setSelectedDepartment('All');
+      setSearchQuery('');
+      setExpandedJobId(match.id);
+      const timer = window.setTimeout(() => {
+        const el = document.querySelector(`[data-job-id="${CSS.escape(String(match.id))}"]`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [location.search, jobs]);
 
   const departments = ['All', ...new Set(jobs.map((j) => j.department))];
 
@@ -270,6 +293,7 @@ export default function Careers({ onBackToHome }) {
               return (
                 <div
                   key={job.id}
+                  data-job-id={job.id}
                   className="bg-surface-container-lowest rounded-2xl border border-outline-variant/40 shadow-xs hover:shadow-lg transition-all duration-300 overflow-hidden"
                 >
                   <div className="p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
