@@ -62,3 +62,37 @@ export const fetchDispatch = async () => {
 export const fetchSiteContent = async () => {
   return cachedFetchJson('/site-content');
 };
+
+export const fetchPublishedPopupTemplate = async (timeoutMs = 3000) => {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(`${API_URL}/popup-templates/published`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+
+    if (res.status === 404) {
+      return { status: 'missing', template: null };
+    }
+    if (!res.ok) {
+      return { status: 'error', template: null, error: `HTTP ${res.status}` };
+    }
+
+    const data = await res.json();
+    if (!data || typeof data.htmlCode !== 'string' || !data.htmlCode.trim()) {
+      return { status: 'invalid', template: null, error: 'Empty template payload' };
+    }
+
+    return { status: 'ok', template: data };
+  } catch (err) {
+    return {
+      status: 'error',
+      template: null,
+      error: err?.name === 'AbortError' ? 'Request timed out' : (err?.message || 'Network error'),
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+};
