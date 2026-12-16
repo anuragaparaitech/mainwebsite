@@ -63,36 +63,89 @@ export const fetchSiteContent = async () => {
   return cachedFetchJson('/site-content');
 };
 
-export const fetchPublishedPopupTemplate = async (timeoutMs = 3000) => {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+const POPUP_CACHE_KEY = 'aparaitech_published_popup_v1';
+let inFlightPopupPromise = null;
 
+export const getCachedPublishedPopupTemplate = () => {
   try {
-    const res = await fetch(`${API_URL}/popup-templates/published`, {
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-
-    if (res.status === 404) {
-      return { status: 'missing', template: null };
+    const raw = window.localStorage.getItem(POPUP_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      parsed.sourceFormat === 'html-css-js' &&
+      typeof parsed.htmlCode === 'string' &&
+      parsed.htmlCode.trim()
+    ) {
+      return parsed;
     }
-    if (!res.ok) {
-      return { status: 'error', template: null, error: `HTTP ${res.status}` };
-    }
-
-    const data = await res.json();
-    if (!data || typeof data.htmlCode !== 'string' || !data.htmlCode.trim()) {
-      return { status: 'invalid', template: null, error: 'Empty template payload' };
-    }
-
-    return { status: 'ok', template: data };
-  } catch (err) {
-    return {
-      status: 'error',
-      template: null,
-      error: err?.name === 'AbortError' ? 'Request timed out' : (err?.message || 'Network error'),
-    };
-  } finally {
-    window.clearTimeout(timer);
+    return null;
+  } catch {
+    return null;
   }
 };
+
+const setCachedPublishedPopupTemplate = (template) => {
+  try {
+    if (!template) {
+      window.localStorage.removeItem(POPUP_CACHE_KEY);
+    } else {
+      window.localStorage.setItem(POPUP_CACHE_KEY, JSON.stringify(template));
+    }
+  } catch {
+    // Ignore storage quota or private-browsing errors
+  }
+};
+
+export const fetchPublishedPopupTemplate = async (timeoutMs = 1500) => {
+  if (inFlightPopupPromise) {
+    return inFlightPopupPromise;
+  }
+
+  inFlightPopupPromise = (async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const res = await fetch(`${API_URL}/popup-templates/published`, {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+
+      if (res.status === 404) {
+        setCachedPublishedPopupTemplate(null);
+        return { status: 'missing', template: null };
+      }
+      if (!res.ok) {
+        return { status: 'error', template: null, error: `HTTP ${res.status}` };
+      }
+
+      const data = await res.json();
+      if (!data || typeof data.htmlCode !== 'string' || !data.htmlCode.trim()) {
+        return { status: 'invalid', template: null, error: 'Empty template payload' };
+      }
+
+      if (data.sourceFormat === 'html-css-js') {
+        setCachedPublishedPopupTemplate(data);
+      }
+      return { status: 'ok', template: data };
+    } catch (err) {
+      return {
+        status: 'error',
+        template: null,
+        error: err?.name === 'AbortError' ? 'Request timed out' : (err?.message || 'Network error'),
+      };
+    } finally {
+      window.clearTimeout(timer);
+      inFlightPopupPromise = null;
+    }
+  })();
+
+  return inFlightPopupPromise;
+};
+
+// Warm up popup template fetch immediately on bundle load so it runs in parallel with React mount
+if (typeof window !== 'undefined') {
+  const initialTimeout = getCachedPublishedPopupTemplate() ? 4000 : 1500;
+  fetchPublishedPopupTemplate(initialTimeout);
+}

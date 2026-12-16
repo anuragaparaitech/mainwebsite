@@ -58,38 +58,51 @@ export function isSafeNavigationPath(path) {
   return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//');
 }
 
+/**
+ * Generates an isolated HTML document for sandboxed iframe rendering (`srcDoc`).
+ * Zero padding/min-height wrapper constraints: measures exact rendered content
+ * bounds and communicates dimensions safely via postMessage.
+ */
 export function buildPopupSrcDoc({
   htmlCode = '',
   cssCode = '',
   jsCode = '',
   securityPolicy = {},
   instanceId = 'live-popup',
+  colorScheme = 'light',
 }) {
   const csp = buildCspPolicy(securityPolicy);
   const safeHtml = sanitizeHtmlFragment(htmlCode);
   const safeCss = escapeClosingTag(cssCode, 'style');
   const safeJs = escapeClosingTag(jsCode, 'script');
   const serializedId = JSON.stringify(String(instanceId));
+  const safeScheme = colorScheme === 'dark' ? 'dark' : 'light';
 
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="${safeScheme}" />
   <meta http-equiv="Content-Security-Policy" content="${csp.replace(/"/g, '&quot;')}" />
-  <style>
+  <style id="aparaitech-stage-base">
     *, *::before, *::after { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
-      width: 100%;
-      height: 100%;
+      background: transparent;
+      color-scheme: ${safeScheme};
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
     body {
-      overflow-x: hidden;
-      overflow-y: auto;
+      width: 100%;
+      height: auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow: visible;
     }
   </style>
   <style id="aparaitech-custom-css">
@@ -99,6 +112,11 @@ ${safeCss}
     (function () {
       var INSTANCE_ID = ${serializedId};
       var CHANNEL = 'aparaitech-popup';
+      var hadBootError = false;
+      var domReady = false;
+      var hadVisibleRender = false;
+      var lastW = -1;
+      var lastH = -1;
 
       function emit(type, payload) {
         try {
@@ -111,8 +129,72 @@ ${safeCss}
         } catch (_) {}
       }
 
-      var hadBootError = false;
-      var domReady = false;
+      function isElementHidden(el, cs) {
+        if (cs.display === 'none' || cs.visibility === 'hidden') return true;
+        if (hadVisibleRender && el.getAttribute('aria-hidden') === 'true') return true;
+        if (Number(cs.opacity) === 0) {
+          var dur = parseFloat(cs.transitionDuration || '0');
+          if (!dur || hadVisibleRender) return true;
+        }
+        return false;
+      }
+
+      function measurePopupBounds() {
+        var body = document.body;
+        if (!body) return { width: 0, height: 0 };
+        var elements = [];
+        for (var i = 0; i < body.children.length; i++) {
+          var child = body.children[i];
+          var tag = child.tagName;
+          if (tag !== 'SCRIPT' && tag !== 'STYLE' && tag !== 'LINK') {
+            elements.push(child);
+          }
+        }
+        if (!elements.length) {
+          return { width: 0, height: 0 };
+        }
+        var minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
+        for (var j = 0; j < elements.length; j++) {
+          var el = elements[j];
+          var cs = window.getComputedStyle(el);
+          if (isElementHidden(el, cs)) continue;
+          var r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          if (r.left < minL) minL = r.left;
+          if (r.top < minT) minT = r.top;
+          if (r.right > maxR) maxR = r.right;
+          if (r.bottom > maxB) maxB = r.bottom;
+        }
+        if (!isFinite(minL)) {
+          return { width: 0, height: 0 };
+        }
+        return {
+          width: Math.ceil(maxR - minL),
+          height: Math.ceil(maxB - minT)
+        };
+      }
+
+      var closeEmitSent = false;
+      function emitCloseOnce(reason) {
+        if (closeEmitSent) return;
+        closeEmitSent = true;
+        emit('CLOSE', { reason: reason || 'close' });
+      }
+
+      function checkAndEmitDimensions(force) {
+        var dims = measurePopupBounds();
+        if (dims.width > 0 && dims.height > 0) {
+          hadVisibleRender = true;
+        } else if (hadVisibleRender) {
+          emitCloseOnce('content-hidden');
+          return;
+        }
+        if (force || Math.abs(dims.width - lastW) > 1 || Math.abs(dims.height - lastH) > 1) {
+          lastW = dims.width;
+          lastH = dims.height;
+          emit('DIMENSIONS', dims);
+        }
+      }
 
       window.__aparaitechReportError = function (err) {
         if (!domReady) hadBootError = true;
@@ -146,8 +228,12 @@ ${safeCss}
       window.addEventListener('pointerdown', notifyInteraction, { passive: true });
       window.addEventListener('keydown', notifyInteraction, { passive: true });
 
+      try {
+        window.close = function () { emitCloseOnce('window-close'); };
+      } catch (_) {}
+
       window.AparaitechPopup = Object.freeze({
-        close: function () { emit('CLOSE', {}); },
+        close: function () { emitCloseOnce('bridge-close'); },
         navigate: function (path) { emit('NAVIGATE', { path: String(path || '/') }); },
         openEnquiry: function () { emit('OPEN_ENQUIRY', {}); },
         pauseAutoDismiss: function () { emit('INTERACTION', {}); },
@@ -157,9 +243,55 @@ ${safeCss}
       window.addEventListener('DOMContentLoaded', function () {
         domReady = true;
         if (hadBootError) return;
-        emit('READY', {
-          scrollHeight: document.body ? document.body.scrollHeight : 0
+        var dims = measurePopupBounds();
+        if (dims.width > 0 && dims.height > 0) {
+          hadVisibleRender = true;
+        }
+        lastW = dims.width;
+        lastH = dims.height;
+        emit('READY', dims);
+
+        if (typeof ResizeObserver === 'function' && document.body) {
+          var ro = new ResizeObserver(function () {
+            checkAndEmitDimensions(false);
+          });
+          ro.observe(document.body);
+          for (var i = 0; i < document.body.children.length; i++) {
+            var ch = document.body.children[i];
+            if (ch.tagName !== 'SCRIPT' && ch.tagName !== 'STYLE') {
+              ro.observe(ch);
+            }
+          }
+        }
+
+        var postMutationTimer = null;
+        if (typeof MutationObserver === 'function' && document.body) {
+          var mo = new MutationObserver(function () {
+            window.requestAnimationFrame(function () {
+              checkAndEmitDimensions(false);
+            });
+            if (postMutationTimer) window.clearTimeout(postMutationTimer);
+            postMutationTimer = window.setTimeout(function () {
+              checkAndEmitDimensions(false);
+            }, 420);
+          });
+          mo.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['style', 'class', 'hidden', 'aria-hidden']
+          });
+        }
+
+        window.addEventListener('resize', function () {
+          checkAndEmitDimensions(false);
         });
+        document.addEventListener('transitionend', function () {
+          checkAndEmitDimensions(false);
+        }, true);
+        document.addEventListener('animationend', function () {
+          checkAndEmitDimensions(false);
+        }, true);
       });
     })();
   </script>
